@@ -40,14 +40,72 @@ export interface Customer {
 }
 
 // --- Account ---
-export type AccountType = 'SAVINGS' | 'CURRENT';
+//
+// Extended to the four confirmed product kinds (Requirement 7.1). `Account.type`
+// and the `mapAccount` mapper in `sandboxClient` already reference this union, so
+// all four values type-check and flow through the existing mapper unchanged; no
+// other value type-checks.
+export type AccountType = 'SAVINGS' | 'CURRENT' | 'INVESTMENT' | 'TREASURES';
 
 export interface Account {
   accountNumber: string; // e.g. "ACC-1001"
-  type: AccountType; // "SAVINGS" | "CURRENT" (wire: `accountType`)
+  type: AccountType; // "SAVINGS" | "CURRENT" | "INVESTMENT" | "TREASURES" (wire: `accountType`)
   balance: number; // e.g. 5000.00
   currency: string; // e.g. "SGD"
   status?: string; // e.g. "ACTIVE"
+}
+
+// --- Product catalogue (Requirement 1) ---
+//
+// These describe the four confirmed products exposed by `GET /catalogue`. Like
+// the rest of this module they are plain type declarations, safe for both
+// server and client, and carry no secrets. The `sandboxClient` maps the wire
+// shape onto `ProductCatalogueEntry` at the BFF boundary via a defensive,
+// total mapper (`mapCatalogueEntry`).
+
+// The product kind grouping (Requirement 1 glossary: Product_Category).
+export type ProductCategory = 'DEPOSIT_ACCOUNT' | 'CREDIT_CARD';
+
+// Reward kind for a card product or card (Requirement 1 / 4 glossary).
+export type RewardType = 'CASHBACK' | 'MILES';
+
+// One entry from GET /catalogue (Requirements 1.2-1.5). `rewardType` is present
+// only for card products; `eligibilityThreshold` (an SGD amount with two
+// decimal places) only for the TREASURES product. Both are optional so a
+// deposit / non-TREASURES entry simply omits them (Requirement 1.5).
+export interface ProductCatalogueEntry {
+  productCode: string; // INVESTMENT | TREASURES | CARD_CASHBACK | CARD_MILES
+  displayName: string;
+  category: ProductCategory;
+  rewardType?: RewardType; // card products only
+  eligibilityThreshold?: number; // TREASURES only (SGD, 2 decimal places)
+}
+
+// --- Cards (Requirements 3, 4, 5) ---
+//
+// A credit-card product held by the Customer, as returned by `POST /cards`,
+// `GET /cards`, and `GET /cards/{cardRef}`. Mapped from the wire shape by the
+// defensive `mapCard` mapper at the BFF boundary.
+
+export interface Card {
+  // Arrives PRE-MASKED from the backend (all characters except the last four
+  // replaced by `*`) and is rendered verbatim -- never unmasked,
+  // reconstructed, or otherwise altered (Requirement 4.3).
+  cardRef: string;
+  productCode: string; // CARD_CASHBACK | CARD_MILES
+  rewardType: RewardType; // CASHBACK | MILES
+  creditLimit: number;
+  status: string;
+}
+
+// The applied card product set (Requirement 3.2).
+export type CardProductCode = 'CARD_CASHBACK' | 'CARD_MILES';
+
+// Body for POST /api/bff/cards -> POST /cards (Requirement 3.1). Exactly one
+// field; the owner is derived server-side from the Access_Token and is never
+// sent in the request body.
+export interface CardApplicationRequest {
+  productCode: CardProductCode;
 }
 
 // --- Transaction ---
@@ -118,10 +176,14 @@ export type SandboxResult<T> =
 
 // --- Account management ---
 
-// Body for POST /api/bff/accounts -> POST /accounts (Requirements 3.1, 3.2).
+// Body for POST /api/bff/accounts -> POST /accounts (Requirement 7.2).
+//
+// Reshaped to exactly one field: the obsolete `currency` field is removed so no
+// call site can send it. This type is the single source of truth for the
+// request body; the gateway derives the owner from the Access_Token and ignores
+// any currency/customer field.
 export interface OpenAccountRequest {
-  type: AccountType; // "SAVINGS" | "CURRENT" -- validated against the accepted set
-  currency: string; // required, non-empty
+  accountType: AccountType;
 }
 
 // --- Saved payees (Requirement 5) ---

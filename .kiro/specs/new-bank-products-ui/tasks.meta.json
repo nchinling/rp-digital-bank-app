@@ -1,0 +1,391 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Reconcile `AccountType` and `OpenAccountRequest`": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005562653
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005573737
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005677709
+      }
+    ],
+    "1.2 Add the new product-catalogue and card domain types": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005562802
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005681405
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005759411
+      }
+    ],
+    "2.1 Add the `WireCatalogueEntry` / `WireCard` wire types and the `mapCatalogueEntry` / `mapCard` mappers": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005562908
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005764712
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796007985161
+      }
+    ],
+    "2.2 Add `getCatalogue` and the reconciled `createAccount`": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005562991
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008007661
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008174601
+      }
+    ],
+    "2.3 Add `createCard`, `listCards`, and `getCard`": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563090
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008008486
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008175361
+      }
+    ],
+    "3.1 Add the `PRODUCT_ERROR_COPY` lookup over `mapMutationOutcome`": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563193
+      },
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005765669
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796007986165
+      }
+    ],
+    "4.1 Reconcile the accounts `POST` route to the `{ accountType }`-only contract": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563317
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008188527
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008335953
+      }
+    ],
+    "4.2 Implement the catalogue BFF route": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563427
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008189492
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008336833
+      }
+    ],
+    "4.3 Implement the cards collection BFF route (GET + POST)": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563539
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008190881
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008337738
+      }
+    ],
+    "4.4 Implement the card-details BFF route": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563631
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008191587
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008338807
+      }
+    ],
+    "5.1 Implement the Product_Catalogue_View page and client": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563742
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008360021
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008666051
+      }
+    ],
+    "6.1 Reconcile `OpenAccountForm` and its page to the `accountType`-only contract": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563832
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008358604
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008667417
+      }
+    ],
+    "6.2 Implement the Deposit_Product_Open_View page and form": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005563926
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008681327
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008857593
+      }
+    ],
+    "7.1 Implement the Card_Application_View page and form": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564010
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008360961
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008668861
+      }
+    ],
+    "8.1 Implement the Card_List_View page and client": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564094
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008362365
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008669749
+      }
+    ],
+    "8.2 Implement the Card_Details_View page and client": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564183
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008363119
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008670628
+      }
+    ],
+    "9. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564292
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008864800
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796009967071
+      }
+    ],
+    "10.1 Wire the new views into `AppHeader` and relevant pages": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564396
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796009967974
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796010089142
+      }
+    ],
+    "11. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005564495
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796010094196
+      },
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796010311845
+      }
+    ],
+    "1. Reconcile and extend the domain types in `lib/types.ts`": [
+      {
+        "executionId": "dee93029-4113-43c3-8b65-5dcd6ef7f231",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796005759527
+      }
+    ],
+    "3. Shared per-error-code presentation layer": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796007986295
+      }
+    ],
+    "2. New `sandboxClient` wrappers and defensive wire↔domain mappers": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008175422
+      }
+    ],
+    "4. New and reconciled BFF route handlers": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008338884
+      }
+    ],
+    "5. Product_Catalogue_View": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008666130
+      }
+    ],
+    "7. Card_Application_View": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008668941
+      }
+    ],
+    "8. Card_List_View and Card_Details_View": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008670704
+      }
+    ],
+    "6. Deposit_Product_Open_View and the reconciled OpenAccountForm": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796008857673
+      }
+    ],
+    "10. Navigation wiring and cross-cutting security/currency verification": [
+      {
+        "executionId": "4ea8d5e4-cc11-46fb-bdc5-e9744af9f856",
+        "chatSessionId": "sess_52bd5114-b309-4226-a598-011844c6c0d3",
+        "timestamp": 1796010089275
+      }
+    ]
+  }
+}

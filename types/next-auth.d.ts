@@ -22,6 +22,14 @@ declare module 'next-auth' {
    * / the `session` callback. Non-sensitive fields ONLY.
    */
   interface Session {
+    /**
+     * Whether the session represents a fully-authenticated customer: a usable
+     * Keycloak access token was obtained and the token carries no
+     * `NoAccessToken` error. A session object exists even for a failed/stale
+     * auth, so consumers MUST check this flag rather than mere session
+     * presence. Non-sensitive (boolean only); never exposes the token.
+     */
+    authenticated?: boolean;
     user: {
       /** Stable customer reference claim (e.g. "CUST-ALICE"), when present. */
       customerRef?: string;

@@ -621,3 +621,143 @@ export function mapMutationOutcome(input: {
       return presentMutationGenericError('UNEXPECTED');
   }
 }
+
+/**
+ * -----------------------------------------------------------------------------
+ * Product per-error-code presentation layer (task 3.1).
+ * -----------------------------------------------------------------------------
+ *
+ * {@link mapProductOutcome} layers product-specific, per-`error`-code copy on
+ * top of the existing total {@link mapMutationOutcome} for the two mutating
+ * product flows this spec adds: the Deposit_Product_Open_View
+ * (`POST /api/bff/accounts` → `POST /accounts`) and the Card_Application_View
+ * (`POST /api/bff/cards` → `POST /cards`). It also covers the `CARD_NOT_FOUND`
+ * read outcome so the Card_Details_View can share the same code→copy table.
+ *
+ * Why a thin layer rather than a new mapper: the backend funnels several
+ * *distinct* product errors through a handful of HTTP statuses — e.g. a 400
+ * carries `UNKNOWN_PRODUCT`, a 403 carries `NO_CUSTOMER_REF`, a 422 carries
+ * `NOT_ELIGIBLE`, a 502 carries `MIRROR_UNAVAILABLE`. {@link mapMutationOutcome}
+ * decides the *behavioral* outcome from the status alone (success / reauth /
+ * rate-limit / retryable), which is exactly what the views need for their flag
+ * logic. But Requirements 2.5–2.9 and 3.4/3.5 demand a *distinct observable
+ * state per error code*. This layer satisfies that by overriding only the
+ * human-readable `title` + `message` and exposing a stable `dataOutcome`
+ * discriminator keyed on the forwarded `error` code, while sourcing every
+ * behavioral flag (`isSuccess` / `requiresReauth` / `isRateLimit` / `canRetry`
+ * / `retryAfterSeconds`) *solely* from {@link mapMutationOutcome}.
+ *
+ * Design references:
+ *   - requirements.md Requirements 2.5–2.9 (deposit: UNKNOWN_PRODUCT/400,
+ *     DUPLICATE_PRODUCT/409, NOT_ELIGIBLE/422, MIRROR_UNAVAILABLE/502,
+ *     NO_CUSTOMER_REF/403 each distinct), 3.4/3.5 (card: UNKNOWN_PRODUCT/400,
+ *     DUPLICATE_PRODUCT/409 each distinct), 5.4 (CARD_NOT_FOUND read).
+ *   - design.md "Outcome presentation reuse" and "Mutating-view outcome
+ *     mapping" tables, Correctness Properties 5 and 6.
+ *
+ * Totality: {@link mapMutationOutcome} is total, and the per-code override only
+ * fires for an *own* key of {@link PRODUCT_ERROR_COPY} (guarded by
+ * `Object.hasOwn`, mirroring {@link presentMutationConflict} so inherited
+ * prototype keys such as `__proto__`/`toString` fall through). Any other code —
+ * including a missing one — keeps the mapper's generic copy and a `dataOutcome`
+ * derived from the mapper's `kind`, so the mapping stays total and never throws.
+ */
+
+/**
+ * Human-readable copy for each forwarded product `error` code. Each entry
+ * supplies a DISTINCT title/message so Requirements 2.5–2.9, 3.4/3.5, and 5.4
+ * render a distinct observable outcome per code. An unknown or missing code is
+ * not present here and falls back to the generic mapper copy (see
+ * {@link mapProductOutcome}), keeping the mapping total.
+ */
+export const PRODUCT_ERROR_COPY: Record<string, { title: string; message: string }> = {
+  UNKNOWN_PRODUCT: {
+    title: 'Product not recognized',
+    message: 'The selected product is not recognized. Please choose a different product.',
+  },
+  DUPLICATE_PRODUCT: {
+    title: 'Product already held',
+    message: 'You already hold the selected product.',
+  },
+  NOT_ELIGIBLE: {
+    title: 'Not eligible',
+    message: 'You do not meet the eligibility threshold required to open this product.',
+  },
+  MIRROR_UNAVAILABLE: {
+    title: 'Service temporarily unavailable',
+    message:
+      'This product could not be opened because an upstream dependency was unavailable. Please try again.',
+  },
+  NO_CUSTOMER_REF: {
+    title: 'Not authorized',
+    message: 'You are not authorized to open this product.',
+  },
+  CARD_NOT_FOUND: {
+    title: 'Card not found',
+    message: 'This card was not found, or it is not one of your cards.',
+  },
+};
+
+/**
+ * The product outcome presentation. A strict SUPERSET of
+ * {@link MutationPresentation}: every behavioral flag is inherited unchanged
+ * from {@link mapMutationOutcome}, and a single new field — {@link dataOutcome}
+ * — carries the stable per-code discriminator the views key on (e.g. a
+ * `data-outcome` attribute), so distinct error codes render distinguishable
+ * states even when they share an HTTP status family.
+ */
+export interface ProductPresentation extends MutationPresentation {
+  /**
+   * Stable per-outcome discriminator. Equal to the matched product `error`
+   * code when `input.error` is an own key of {@link PRODUCT_ERROR_COPY}
+   * (e.g. `'UNKNOWN_PRODUCT'`, `'NOT_ELIGIBLE'`, `'CARD_NOT_FOUND'`);
+   * otherwise derived from the underlying {@link MutationPresentation.kind}
+   * (e.g. `'CREATED'`, `'UNAUTHENTICATED'`, `'RATE_LIMITED'`, `'TIMEOUT'`).
+   * The views may render this verbatim as a `data-outcome` attribute.
+   */
+  dataOutcome: string;
+}
+
+/**
+ * Map a product mutation/read outcome (the BFF `{ status, error?, message? }`
+ * response for `POST /accounts`, `POST /cards`, or a card read) to exactly one
+ * {@link ProductPresentation}.
+ *
+ * Behavioral flags come solely from {@link mapMutationOutcome}; this function
+ * only overrides the `title`/`message` and sets a distinct `dataOutcome` when
+ * `input.error` matches an own key of {@link PRODUCT_ERROR_COPY}. It performs
+ * no I/O, is deterministic, total, and never throws.
+ */
+export function mapProductOutcome(input: {
+  status: number;
+  error?: string;
+  message?: string;
+}): ProductPresentation {
+  // Single source of truth for the behavioral outcome — unchanged.
+  const base = mapMutationOutcome(input);
+
+  // Only override copy for an *own* known product code; inherited prototype
+  // keys (`__proto__`, `toString`, ...) and unknown/missing codes fall through
+  // to the mapper's generic copy, mirroring the conflict-copy totality guard.
+  const matched =
+    input.error !== undefined && Object.hasOwn(PRODUCT_ERROR_COPY, input.error)
+      ? PRODUCT_ERROR_COPY[input.error]
+      : undefined;
+
+  if (matched !== undefined) {
+    return {
+      ...base,
+      title: matched.title,
+      message: matched.message,
+      // input.error is defined and matched an own key, so it is the code.
+      dataOutcome: input.error as string,
+    };
+  }
+
+  // No per-code copy: keep the mapper's generic copy and derive the
+  // discriminator from the behavioral kind so the state stays distinguishable.
+  return {
+    ...base,
+    dataOutcome: base.kind,
+  };
+}

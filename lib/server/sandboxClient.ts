@@ -42,12 +42,17 @@ import type {
   AssistantChatReply,
   AssistantChatRequest,
   AssistantChatResult,
+  Card,
+  CardApplicationRequest,
   CreatePayeeRequest,
   Customer,
   CustomerProfileUpdate,
   OpenAccountRequest,
   Payee,
+  ProductCatalogueEntry,
+  ProductCategory,
   Recurrence,
+  RewardType,
   SandboxResult,
   ScheduledTransfer,
   ScheduledTransferRequest,
@@ -475,6 +480,126 @@ function mapAccount(w: WireAccount | null | undefined): Account {
   };
 }
 
+// ---------------------------------------------------------------------------
+// New bank products: catalogue + card wire shapes and mappers (task 2.1)
+// ---------------------------------------------------------------------------
+//
+// The confirmed `GET /catalogue`, `POST /cards`, `GET /cards`, and
+// `GET /cards/{cardRef}` wire shapes are mapped onto the domain
+// `ProductCatalogueEntry` / `Card` types here, at the BFF boundary, following
+// the established `WireAccount` / `mapAccount` pattern: a `Wire*` interface
+// with every field optional, the shared `isRecord` guard, and total coercion
+// of the enum-like fields onto their domain unions (mirroring
+// `coerceRecurrence` / `coerceScheduledTransferStatus`). Each mapper is total:
+// a null/non-object element yields an empty-stringed / zeroed domain value
+// rather than throwing.
+
+/** Raw element from `GET /catalogue`. Every field optional (defensive). */
+interface WireCatalogueEntry {
+  productCode?: string;
+  displayName?: string;
+  category?: string; // DEPOSIT_ACCOUNT | CREDIT_CARD
+  rewardType?: string; // CASHBACK | MILES  (card products only)
+  eligibilityThreshold?: number; // SGD 2dp (TREASURES only)
+}
+
+/**
+ * Raw element from `GET /cards`, `POST /cards`, and `GET /cards/{cardRef}`.
+ * Every field optional (defensive).
+ */
+interface WireCard {
+  cardRef?: string; // already masked by the backend
+  productCode?: string;
+  rewardType?: string; // CASHBACK | MILES
+  creditLimit?: number;
+  status?: string;
+}
+
+/** The accepted product categories; anything else coerces to the safe default. */
+const PRODUCT_CATEGORIES: readonly ProductCategory[] = ['DEPOSIT_ACCOUNT', 'CREDIT_CARD'];
+
+/** The accepted reward types. */
+const REWARD_TYPES: readonly RewardType[] = ['CASHBACK', 'MILES'];
+
+/**
+ * Coerce an unknown wire value into a {@link ProductCategory}. An unrecognized
+ * or missing value falls back to `'DEPOSIT_ACCOUNT'` so the mapper never
+ * produces an out-of-union value and never throws (mirrors
+ * {@link coerceRecurrence}).
+ */
+function coerceProductCategory(v: unknown): ProductCategory {
+  return typeof v === 'string' && (PRODUCT_CATEGORIES as readonly string[]).includes(v)
+    ? (v as ProductCategory)
+    : 'DEPOSIT_ACCOUNT';
+}
+
+/**
+ * Coerce an unknown wire value into a {@link RewardType}. An unrecognized or
+ * missing value falls back to `'CASHBACK'` so the mapper stays total and never
+ * throws (mirrors {@link coerceScheduledTransferStatus}).
+ */
+function coerceRewardType(v: unknown): RewardType {
+  return typeof v === 'string' && (REWARD_TYPES as readonly string[]).includes(v)
+    ? (v as RewardType)
+    : 'CASHBACK';
+}
+
+/**
+ * Map a wire catalogue entry onto the domain {@link ProductCatalogueEntry}.
+ * Coerces `category` onto {@link ProductCategory}; keeps `rewardType` ONLY when
+ * the wire value is a recognized {@link RewardType} (a deposit entry omits it,
+ * Requirement 1.5); keeps `eligibilityThreshold` ONLY when it is a finite
+ * number (TREASURES only). Tolerates a null/non-object element by returning an
+ * empty-stringed / `DEPOSIT_ACCOUNT` entry rather than throwing (mirrors
+ * {@link mapAccount}).
+ *
+ * Consumed by {@link getCatalogue} (task 2.2).
+ */
+function mapCatalogueEntry(w: WireCatalogueEntry | null | undefined): ProductCatalogueEntry {
+  const c = isRecord(w) ? (w as WireCatalogueEntry) : {};
+  const entry: ProductCatalogueEntry = {
+    productCode: c.productCode ?? '',
+    displayName: c.displayName ?? '',
+    category: coerceProductCategory(c.category),
+  };
+  // `rewardType` is present only for card products; keep it only when the wire
+  // value is a recognized reward type, omit it otherwise (Requirement 1.5).
+  if (typeof c.rewardType === 'string' && (REWARD_TYPES as readonly string[]).includes(c.rewardType)) {
+    entry.rewardType = c.rewardType as RewardType;
+  }
+  // `eligibilityThreshold` is present only for TREASURES; keep it only when it
+  // is a finite number, omit it otherwise (Requirement 1.5).
+  if (typeof c.eligibilityThreshold === 'number' && Number.isFinite(c.eligibilityThreshold)) {
+    entry.eligibilityThreshold = c.eligibilityThreshold;
+  }
+  return entry;
+}
+
+/**
+ * Map a wire card onto the domain {@link Card}. Coerces `rewardType` onto
+ * {@link RewardType}; `creditLimit` becomes a number defaulting to 0 when
+ * absent/non-finite; `productCode` / `status` default to the empty string. The
+ * `cardRef` arrives PRE-MASKED from the backend and is passed through VERBATIM
+ * (empty-string default) — never unmasked, reconstructed, or altered
+ * (Requirement 4.3). Tolerates a null/non-object element by returning an
+ * empty-stringed / zeroed card rather than throwing (mirrors {@link mapAccount}).
+ *
+ * Consumed by createCard / listCards / getCard (task 2.3).
+ */
+function mapCard(w: WireCard | null | undefined): Card {
+  const c = isRecord(w) ? (w as WireCard) : {};
+  return {
+    // Passed through exactly as returned — never unmasked or altered (4.3).
+    cardRef: c.cardRef ?? '',
+    productCode: c.productCode ?? '',
+    rewardType: coerceRewardType(c.rewardType),
+    creditLimit:
+      typeof c.creditLimit === 'number' && Number.isFinite(c.creditLimit) ? c.creditLimit : 0,
+    status: c.status ?? '',
+  };
+}
+
+
 /**
  * Map a wire transaction onto the domain {@link Transaction}. Tolerates a
  * null/non-object element gracefully.
@@ -516,6 +641,19 @@ export async function getCustomer(deps: SandboxDeps = {}): Promise<SandboxResult
 export async function listAccounts(deps: SandboxDeps = {}): Promise<SandboxResult<Account[]>> {
   const result = await sandboxFetch<WireAccount[]>('/accounts', { method: 'GET' }, {}, deps);
   return mapResult(result, (list) => (Array.isArray(list) ? list.map(mapAccount) : []));
+}
+
+/**
+ * The confirmed product catalogue — `GET /catalogue` (owner-scoped by the
+ * access token). Requirements 1.1, 1.8. Each wire element is mapped onto the
+ * domain {@link ProductCatalogueEntry} via the defensive {@link mapCatalogueEntry};
+ * a non-array OK payload degrades to an empty list (mirrors {@link listAccounts}).
+ */
+export async function getCatalogue(
+  deps: SandboxDeps = {},
+): Promise<SandboxResult<ProductCatalogueEntry[]>> {
+  const result = await sandboxFetch<WireCatalogueEntry[]>('/catalogue', { method: 'GET' }, {}, deps);
+  return mapResult(result, (list) => (Array.isArray(list) ? list.map(mapCatalogueEntry) : []));
 }
 
 /**
@@ -716,16 +854,18 @@ export async function mapTransferResponse(res: Response): Promise<TransferResult
 // ---------------------------------------------------------------------------
 
 /**
- * Open a new account for the signed-in customer —
- * `POST /accounts` *(ASSUMED path — see design ASSUMPTIONS note)*. Requirements
- * 3.1, 9.1. The `{ type, currency }` body is JSON-encoded and the OK payload is
- * mapped onto the domain {@link Account} via the defensive {@link mapAccount}.
+ * Open a new account for the signed-in customer — `POST /accounts`. This path
+ * is CONFIRMED and live per the new-bank-products-ui spec (no longer ASSUMED).
+ * Requirements 2.1, 7.3, 9.1. The body is JSON-encoded as exactly
+ * `{ accountType }` — the `OpenAccountRequest` type carries that single field,
+ * so no `currency`, customer-reference, or other field is ever sent; the
+ * gateway derives the owner from the access token. The OK payload is mapped
+ * onto the domain {@link Account} via the defensive {@link mapAccount}.
  */
 export async function createAccount(
   body: OpenAccountRequest,
   deps: SandboxDeps = {},
 ): Promise<SandboxResult<Account>> {
-  // ASSUMED: account-creation endpoint is `POST /accounts`.
   const result = await sandboxFetch<WireAccount>(
     '/accounts',
     { method: 'POST', body: JSON.stringify(body) },
@@ -1082,6 +1222,71 @@ export async function cancelScheduledTransfer(
   const path = `/payments/scheduled-transfers/${encodeURIComponent(id)}/cancel`;
   const result = await sandboxFetch<WireScheduledTransfer>(path, { method: 'POST' }, {}, deps);
   return mapResult(result, mapScheduledTransfer);
+}
+
+
+// ===========================================================================
+// New bank products: cards (task 2.3)
+// ===========================================================================
+//
+// Thin, typed wrappers over `sandboxFetch` for the CONFIRMED, live card
+// endpoints (`POST /cards`, `GET /cards`, `GET /cards/{cardRef}`). There are no
+// ASSUMED paths here — these are fixed facts from the confirmed backend
+// contract (Requirements 3.1, 4.1, 5.1). Each wrapper inherits credential
+// injection, the per-call timeout, response normalization, and secret
+// confinement from the single `sandboxFetch` choke point, maps the wire shape
+// onto the domain {@link Card} via the defensive {@link mapCard}, and threads
+// the optional `deps` param straight through so the token/config/fetch seam
+// used by the existing tests works identically here.
+
+/**
+ * Apply for a card product — `POST /cards` (Requirement 3.1). The request body
+ * is exactly `{ productCode }` (the {@link CardApplicationRequest} shape); the
+ * owner is derived server-side from the access token and is never sent, so the
+ * body carries no owner or identity field. The OK (201) payload is mapped onto
+ * the domain {@link Card} via the defensive {@link mapCard}.
+ */
+export async function createCard(
+  body: CardApplicationRequest,
+  deps: SandboxDeps = {},
+): Promise<SandboxResult<Card>> {
+  const result = await sandboxFetch<WireCard>(
+    '/cards',
+    { method: 'POST', body: JSON.stringify(body) },
+    {},
+    deps,
+  );
+  return mapResult(result, mapCard);
+}
+
+/**
+ * List the signed-in customer's cards — `GET /cards` (Requirement 4.1). Each
+ * wire card is mapped onto the domain {@link Card} via {@link mapCard}; a
+ * non-array OK payload degrades to an empty list (mirrors
+ * {@link listAccounts}/{@link listPayees}), and an empty upstream array
+ * forwards as `[]` so the view renders its empty state.
+ */
+export async function listCards(deps: SandboxDeps = {}): Promise<SandboxResult<Card[]>> {
+  const result = await sandboxFetch<WireCard[]>('/cards', { method: 'GET' }, {}, deps);
+  return mapResult(result, (list) => (Array.isArray(list) ? list.map(mapCard) : []));
+}
+
+/**
+ * One owned card by reference — `GET /cards/{cardRef}` (Requirement 5.1). The
+ * `cardRef` is URL-path-encoded (as {@link getAccount} does) so an unusual
+ * value cannot alter the request path. The OK payload is mapped onto the domain
+ * {@link Card} via {@link mapCard}. An upstream 404 `CARD_NOT_FOUND` (a card the
+ * caller does not own is indistinguishable from one that does not exist) flows
+ * through {@link normalizeResponse} unchanged as
+ * `{ kind: 'ERROR', reason: 'HTTP', status: 404, error: 'CARD_NOT_FOUND' }`.
+ */
+export async function getCard(
+  cardRef: string,
+  deps: SandboxDeps = {},
+): Promise<SandboxResult<Card>> {
+  const path = `/cards/${encodeURIComponent(cardRef)}`;
+  const result = await sandboxFetch<WireCard>(path, { method: 'GET' }, {}, deps);
+  return mapResult(result, mapCard);
 }
 
 

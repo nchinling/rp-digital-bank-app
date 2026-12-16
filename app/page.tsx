@@ -17,7 +17,12 @@ export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   const session = await getServerSession(getAuthOptions());
-  if (session) {
+  // A session object exists even for a stale/failed auth (no usable access
+  // token). Route to the Dashboard ONLY when the session is genuinely
+  // authenticated -- the same rule the middleware applies -- so an invalid
+  // session lands on `/login` (not bounced through the Keycloak sign-in by the
+  // protected-route guard).
+  if (session?.authenticated) {
     redirect('/dashboard');
   }
   redirect('/login');

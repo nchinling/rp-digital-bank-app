@@ -241,7 +241,9 @@ export function AccountDetailsClient({ accountNumber }: AccountDetailsClientProp
 
   return (
     <main aria-labelledby="account-details-heading">
-      <AppHeader active="accounts" />
+      {/* Reached by drilling into an account from the Dashboard, so Dashboard
+          stays active; "Open account" is reserved for /accounts/open. */}
+      <AppHeader active="dashboard" />
 
       <h1 id="account-details-heading">Account details</h1>
 

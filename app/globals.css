@@ -596,3 +596,243 @@ td[data-direction="DEBIT"] {
   background: #e7f3ec;
   color: var(--primary-hover);
 }
+
+/* --- Login split layout ---------------------------------------------------- */
+/* A two-column entry screen: Marina Bay banner on the left, a compact sign-in
+   card on the right. Overrides the default narrow, centered `main`. Stacks on
+   narrow viewports so the banner sits above the card. */
+
+main.login-split {
+  max-width: none;
+  width: 100%;
+  min-height: calc(100vh - 4px); /* account for the brand accent bar */
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  gap: 0;
+}
+
+.login-banner {
+  position: relative;
+  min-height: 320px;
+  overflow: hidden;
+  background: var(--primary-dark);
+}
+
+/* Legibility wash + brand copy over the photo. */
+.login-banner-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 40px;
+  background: linear-gradient(
+    180deg,
+    rgba(11, 61, 36, 0) 40%,
+    rgba(11, 61, 36, 0.75) 100%
+  );
+}
+
+.login-banner-overlay h1 {
+  color: #ffffff;
+  font-size: 2rem;
+}
+
+.login-banner-overlay p {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 1.05rem;
+}
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 32px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+}
+
+@media (max-width: 860px) {
+  main.login-split {
+    grid-template-columns: 1fr;
+  }
+
+  .login-banner {
+    min-height: 220px;
+  }
+
+  .login-panel {
+    padding: 28px 20px 48px;
+  }
+}
+
+/* --- Primary navigation (AppHeader) --------------------------------------- */
+/* Lay the nav destinations out as a horizontal row of button-like pills
+   instead of a vertical bulleted list. Works within the existing <header>,
+   which already arranges the nav and the logout button in a row. */
+
+/* Keep the AppHeader aligned with the centered content column on pages
+   (e.g. /profile) that render it as a top-level element OUTSIDE <main>.
+   Without this it stretches the full viewport width and the nav/logout drift
+   to the far edges. Pages that render AppHeader INSIDE <main> (e.g. the
+   dashboard) are already constrained by `main`, so they are NOT matched here. */
+body > header:has(nav[aria-label="Primary"]) {
+  width: 100%;
+  max-width: 820px;
+  margin: 32px auto 0;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+nav[aria-label="Primary"] {
+  margin-right: auto;
+}
+
+nav[aria-label="Primary"] ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+nav[aria-label="Primary"] li {
+  display: flex;
+}
+
+nav[aria-label="Primary"] a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 600;
+  line-height: 1;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+nav[aria-label="Primary"] a:hover {
+  text-decoration: none;
+  border-color: var(--primary);
+  background: #e7f3ec;
+  color: var(--primary-hover);
+}
+
+/* The active destination reads as a solid, filled pill. */
+nav[aria-label="Primary"] a[aria-current="page"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-contrast);
+  box-shadow: var(--shadow);
+}
+
+nav[aria-label="Primary"] a[aria-current="page"]:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-contrast);
+}
+
+/* --- Profile page: in-person change notice -------------------------------- */
+/* A centered note below the profile fields telling customers that profile
+   edits are done in person at a FinNova branch. */
+
+.profile-change-notice {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* --- Transfer page: spacing between the form, payees, and result banner ---- */
+/* The TransferContainer stacks the transfer form, the "Saved payees" card, and
+   the result banner. Give them vertical breathing room so the payees card does
+   not butt up against the "Send transfer" button. */
+
+.transfer-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* --- Saved payees list ----------------------------------------------------- */
+/* Each payee is a row: a "use this payee" button and a Delete button. Space the
+   rows out, remove the default list bullets, and keep the two buttons apart.
+   The payee buttons use the lighter RP lime accent instead of solid green. */
+
+ul[aria-label="Saved payee list"] {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+ul[aria-label="Saved payee list"] li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The "use payee" button stretches; Delete stays compact on the right. */
+ul[aria-label="Saved payee list"] li > button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* Lighter green palette for the saved-payee buttons (uses the RP lime accent),
+   with near-black text so the label stays readable on the lighter fill. */
+ul[aria-label="Saved payee list"] li button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--foreground);
+}
+
+ul[aria-label="Saved payee list"] li button:hover:not(:disabled) {
+  background: #7ab52f;
+  border-color: #7ab52f;
+  color: var(--foreground);
+}
+
+/* --- Back link (statement header) ----------------------------------------- */
+/* A light "<" control that returns to the Dashboard, replacing the former
+   per-page Refresh button. Styled as a subtle ghost button so it reads as
+   secondary navigation next to the page heading. */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.back-link:hover {
+  text-decoration: none;
+  background: #e7f3ec;
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}

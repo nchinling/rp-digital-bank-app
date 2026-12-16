@@ -3,7 +3,7 @@ import './globals.css';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
-  title: 'FiNova Digital Bank',
+  title: 'FinNova Digital Bank',
   description: 'Customer-facing digital banking web application',
 };
 

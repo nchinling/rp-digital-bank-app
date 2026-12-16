@@ -404,6 +404,11 @@ function ProfileView({
         })}
       </dl>
 
+      <p className="profile-change-notice" data-testid="profile-change-notice">
+        To change your profile details, kindly approach any of our FinNova branches.
+        Changes can only be done in-person.
+      </p>
+
       {/* Conditional edit control (Requirement 7.8-7.13). Gated on
           EDITS_ENABLED: while the backend PATCH endpoint is unconfirmed the
           flag is false and NO edit control renders (Requirement 7.10). */}

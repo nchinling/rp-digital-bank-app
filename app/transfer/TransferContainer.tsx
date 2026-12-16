@@ -149,7 +149,7 @@ export function TransferContainer() {
   }, [lastValues, runTransfer]);
 
   return (
-    <div>
+    <div className="transfer-container">
       <TransferForm
         key={formKey}
         onValidSubmit={handleValidSubmit}

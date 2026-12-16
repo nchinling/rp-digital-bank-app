@@ -47,7 +47,6 @@ import { AppHeader } from '@/app/components/AppHeader';
 import { LoadingState } from '@/app/components/LoadingState';
 import { ErrorState } from '@/app/components/ErrorState';
 import { EmptyState } from '@/app/components/EmptyState';
-import { RefreshButton } from '@/app/components/RefreshButton';
 
 /** A per-region fetch status. */
 type RegionStatus = 'loading' | 'ok' | 'error';
@@ -179,19 +178,6 @@ export function DashboardClient() {
     }
   }, [triggerReauthOnce]);
 
-  /**
-   * Manual_Refresh handler (Requirement 1.4): re-invoke BOTH region loaders and
-   * return a single promise that settles only when both have settled. The
-   * shared `RefreshButton` disables itself for the duration (single-flight,
-   * Requirement 1.6) and re-enables on settle (Requirements 1.7, 1.8). Each
-   * region independently replaces its data on success or retains prior data +
-   * shows its own error on failure (handled inside the loaders above), so a
-   * partial failure degrades per region rather than failing the whole refresh.
-   */
-  const refreshAll = useCallback(async () => {
-    await Promise.all([loadCustomer(), loadAccounts()]);
-  }, [loadCustomer, loadAccounts]);
-
   // Kick off both regions on mount. They run concurrently and independently so
   // one failing does not block or hide the other (Requirement 2.7).
   useEffect(() => {
@@ -208,9 +194,6 @@ export function DashboardClient() {
       <AppHeader active="dashboard" />
       <header>
         <h1 id="dashboard-heading">Your accounts</h1>
-        {/* Manual_Refresh (Requirements 1.4, 1.6-1.8): re-fetch both regions
-            without a full page reload; disabled while in flight. */}
-        <RefreshButton onRefresh={refreshAll} label="Refresh" refreshingLabel="Refreshing…" />
       </header>
 
       <section aria-labelledby="profile-heading" aria-busy={customer.status === 'loading'}>

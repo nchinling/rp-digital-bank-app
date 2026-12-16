@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import type { Account } from '@/lib/types';
+import type { Account, Payee } from '@/lib/types';
 import { LoadingState } from '@/app/components/LoadingState';
 import { ErrorState } from '@/app/components/ErrorState';
 import {
@@ -41,6 +41,20 @@ type AccountsState =
   | { status: 'loading' }
   | { status: 'ready'; accounts: Account[] }
   | { status: 'error' };
+
+/**
+ * Loading lifecycle for the saved-payees list used to populate the "To account"
+ * dropdown. A failed/empty load simply leaves the dropdown without payee
+ * options; the "Other (enter manually)" option always lets the customer type a
+ * destination account, so the form never depends on this read succeeding.
+ */
+type PayeesState =
+  | { status: 'loading' }
+  | { status: 'ready'; payees: Payee[] }
+  | { status: 'error' };
+
+/** Sentinel value for the "enter an account manually" dropdown option. */
+const MANUAL_TO_ACCOUNT = '__manual__';
 
 const EMPTY_VALUES: TransferFormValues = {
   fromAccount: '',
@@ -82,6 +96,10 @@ export function TransferForm({
   prefillNonce,
 }: TransferFormProps) {
   const [accountsState, setAccountsState] = useState<AccountsState>({ status: 'loading' });
+  const [payeesState, setPayeesState] = useState<PayeesState>({ status: 'loading' });
+  // Whether the "To account" field is in manual free-text mode (the customer
+  // chose "Other" in the dropdown, or a prefilled value is not a saved payee).
+  const [manualToAccount, setManualToAccount] = useState(false);
   const [values, setValues] = useState<TransferFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<TransferFormErrors>({});
   // Whether a submit has been attempted; after the first attempt we re-validate
@@ -113,8 +131,36 @@ export function TransferForm({
     void loadAccounts();
   }, [loadAccounts]);
 
+  /**
+   * Load the customer's saved payees from the BFF (same-origin) to populate the
+   * "To account" dropdown. A failure is non-fatal: the dropdown simply offers
+   * no saved payees and the customer can still enter an account manually.
+   */
+  const loadPayees = useCallback(async () => {
+    setPayeesState({ status: 'loading' });
+    try {
+      const res = await fetch('/api/bff/payees', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) {
+        setPayeesState({ status: 'error' });
+        return;
+      }
+      const data = (await res.json()) as Payee[];
+      setPayeesState({ status: 'ready', payees: Array.isArray(data) ? data : [] });
+    } catch {
+      setPayeesState({ status: 'error' });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPayees();
+  }, [loadPayees]);
+
   const ownedAccounts =
     accountsState.status === 'ready' ? accountsState.accounts : undefined;
+
+  const savedPayees = payeesState.status === 'ready' ? payeesState.payees : [];
 
   /** Update one field, and re-validate live once a submit has been attempted. */
   const setField = useCallback(
@@ -139,6 +185,12 @@ export function TransferForm({
    */
   useEffect(() => {
     if (prefillNonce === undefined || prefillToAccount === undefined) return;
+    // If the prefilled destination is not one of the saved payees, drop into
+    // manual mode so the value is still shown and editable.
+    const isSavedPayee = savedPayees.some(
+      (p) => p.destinationAccount === prefillToAccount,
+    );
+    setManualToAccount(!isSavedPayee);
     setValues((prev) => {
       const next = { ...prev, toAccount: prefillToAccount };
       if (attempted) {
@@ -212,21 +264,60 @@ export function TransferForm({
         ) : null}
       </div>
 
-      {/* Destination account — free-text entry. */}
+      {/* Destination account — choose a saved payee from the dropdown, or pick
+          "Other" to enter an account number manually. Either way the submitted
+          value is `toAccount`, so validation is unchanged. */}
       <div>
         <label htmlFor="transfer-to">To account</label>
-        <input
+        <select
           id="transfer-to"
-          name="toAccount"
-          type="text"
-          inputMode="text"
-          autoComplete="off"
-          value={values.toAccount}
-          onChange={(e) => setField('toAccount', e.target.value)}
+          name="toAccountSelect"
+          value={manualToAccount ? MANUAL_TO_ACCOUNT : values.toAccount}
+          onChange={(e) => {
+            const selected = e.target.value;
+            if (selected === MANUAL_TO_ACCOUNT) {
+              // Switch to manual entry and clear any saved-payee value so the
+              // text input starts empty.
+              setManualToAccount(true);
+              setField('toAccount', '');
+            } else {
+              setManualToAccount(false);
+              setField('toAccount', selected);
+            }
+          }}
           disabled={submitting}
           aria-invalid={errors.toAccount ? true : undefined}
           aria-describedby={errors.toAccount ? 'transfer-to-error' : undefined}
-        />
+        >
+          <option value="">Select a saved payee</option>
+          {savedPayees.map((payee) => (
+            <option key={payee.id} value={payee.destinationAccount}>
+              {payee.label} · {payee.destinationAccount}
+            </option>
+          ))}
+          <option value={MANUAL_TO_ACCOUNT}>Other (enter account manually)…</option>
+        </select>
+
+        {/* Manual destination-account entry, shown only when "Other" is chosen
+            (or a prefilled value is not a saved payee). */}
+        {manualToAccount ? (
+          <input
+            id="transfer-to-manual"
+            name="toAccount"
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            placeholder="Enter destination account number"
+            value={values.toAccount}
+            onChange={(e) => setField('toAccount', e.target.value)}
+            disabled={submitting}
+            aria-label="Destination account number"
+            aria-invalid={errors.toAccount ? true : undefined}
+            aria-describedby={errors.toAccount ? 'transfer-to-error' : undefined}
+            style={{ marginTop: '8px' }}
+          />
+        ) : null}
+
         {errors.toAccount ? (
           <p id="transfer-to-error" role="alert">
             {errors.toAccount}

@@ -1,12 +1,17 @@
 /**
  * BFF endpoints for the signed-in customer's accounts collection:
  *   - `GET  /api/bff/accounts` — list owned accounts (Requirement 2.2).
- *   - `POST /api/bff/accounts` — open a new account (Requirements 3.1, 3.2).
+ *   - `POST /api/bff/accounts` — open a new account (Requirements 2.1, 7.4, 7.5).
  *
  * Both require a valid session; when unauthenticated they respond 401 WITHOUT
  * calling the sandbox (`requireSession`). Credentials are resolved server-side
  * inside `sandboxClient` and never appear in the response; the respond helpers
- * forward only `status` + `error`/`data` (Requirements 9.1, 9.2).
+ * forward only `status` + `error`/`data` (Requirements 6.1, 6.2, 6.4).
+ *
+ * The `POST` handler is reconciled to the confirmed `POST /accounts` contract
+ * (Requirement 7): the request body is exactly `{ accountType }` — one of the
+ * four `AccountType` values — with no `currency` field. The gateway derives the
+ * owner from the Access_Token and ignores any currency/customer field.
  */
 
 import { createAccount, listAccounts } from '@/lib/server/sandboxClient';
@@ -23,8 +28,13 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** The account types the open-account form accepts (Requirement 3.2). */
-const ACCEPTED_ACCOUNT_TYPES: readonly AccountType[] = ['SAVINGS', 'CURRENT'];
+/** The four account types the open-account contract accepts (Requirement 7.1). */
+const ACCEPTED_ACCOUNT_TYPES: readonly AccountType[] = [
+  'SAVINGS',
+  'CURRENT',
+  'INVESTMENT',
+  'TREASURES',
+];
 
 /**
  * The outcome of validating/parsing the open-account request body. Either a
@@ -37,15 +47,17 @@ type ValidationOutcome =
 
 /**
  * Validate and normalize an unknown, untrusted request body into a typed
- * {@link OpenAccountRequest} (server-side defence-in-depth, Requirement 3.2).
- * On the first violation it returns a safe `error` code that names the
+ * {@link OpenAccountRequest} (server-side defence-in-depth, Requirements 7.4,
+ * 7.5). On the first violation it returns a safe `error` code that names the
  * offending field without echoing any user input:
- *   - body is not a JSON object               -> `INVALID_BODY`
- *   - `type` missing / not an accepted type   -> `INVALID_ACCOUNT_TYPE`
- *   - `currency` missing/empty / not a string -> `INVALID_CURRENCY`
+ *   - body is not a JSON object                      -> `INVALID_BODY`
+ *   - `accountType` missing / not an accepted value  -> `INVALID_ACCOUNT_TYPE`
  *
- * Mirrors the client-side validation of the open-account form so an invalid
- * payload is rejected BEFORE any outbound call to the sandbox is made.
+ * Accepts the body only when `accountType` is one of the four `AccountType`
+ * values; it does NOT check or require a `currency` field. The normalized value
+ * is exactly `{ accountType }`, matching the confirmed `POST /accounts`
+ * contract, so an invalid payload is rejected BEFORE any outbound call to the
+ * sandbox is made.
  */
 function validateOpenAccountBody(body: unknown): ValidationOutcome {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -54,22 +66,17 @@ function validateOpenAccountBody(body: unknown): ValidationOutcome {
 
   const b = body as Record<string, unknown>;
 
-  const type = b.type;
-  if (typeof type !== 'string' || !ACCEPTED_ACCOUNT_TYPES.includes(type as AccountType)) {
+  const accountType = b.accountType;
+  if (
+    typeof accountType !== 'string' ||
+    !ACCEPTED_ACCOUNT_TYPES.includes(accountType as AccountType)
+  ) {
     return { ok: false, error: 'INVALID_ACCOUNT_TYPE' };
-  }
-
-  const currency = b.currency;
-  if (typeof currency !== 'string' || currency.trim().length === 0) {
-    return { ok: false, error: 'INVALID_CURRENCY' };
   }
 
   return {
     ok: true,
-    value: {
-      type: type as AccountType,
-      currency: currency.trim(),
-    },
+    value: { accountType: accountType as AccountType },
   };
 }
 
@@ -101,8 +108,10 @@ export async function POST(req: Request) {
   }
 
   // 4. Delegate to the sandbox client and map the outcome; a created account
-  //    forwards 201. The 403/409/401/429/timeout/network branches flow through
-  //    the shared mutation respond helper.
+  //    forwards 201. Each per-error-code state (UNKNOWN_PRODUCT/400,
+  //    DUPLICATE_PRODUCT/409, NOT_ELIGIBLE/422, MIRROR_UNAVAILABLE/502,
+  //    NO_CUSTOMER_REF/403) plus 401/429/timeout/network flows through the
+  //    shared mutation respond helper with its upstream status + error code.
   const result = await createAccount(validation.value);
   return respondFromMutationResult(result, { createdStatus: 201 });
 }

@@ -43,6 +43,12 @@ export const KEYCLOAK_CALLBACK_PATH = '/api/auth/callback/keycloak';
 export function buildAuthOptions(): NextAuthOptions {
   const config = getConfig();
 
+  // Use the `__Secure-` cookie prefix + `secure` flag only when the app is
+  // served over HTTPS (production). Over plain HTTP (local dev) a `__Secure-`
+  // / `secure` cookie would be rejected by the browser, so fall back to a
+  // plain-name, non-secure cookie.
+  const useSecureCookies = config.nextAuthUrl.startsWith('https://');
+
   return {
     secret: config.nextAuthSecret,
 
@@ -51,11 +57,36 @@ export function buildAuthOptions(): NextAuthOptions {
     session: {
       strategy: 'jwt',
       // Session expires 24h after it was established; afterwards the user is
-      // treated as unauthenticated (Requirement 1.7).
+      // treated as unauthenticated (Requirement 1.7). This caps the JWT
+      // lifetime; the browser-session cookie below ends it even sooner when the
+      // browser is closed.
       maxAge: SESSION_MAX_AGE_SECONDS,
     },
     jwt: {
       maxAge: SESSION_MAX_AGE_SECONDS,
+    },
+
+    // Make the session-token cookie a *browser-session* cookie: by omitting
+    // `maxAge`/`expires` on the cookie, the browser discards it when the
+    // browser is closed, so the customer is logged out on close rather than the
+    // session persisting for 24h. The encrypted JWT inside still carries the
+    // 24h `maxAge` above, so an open browser is still capped at 24h.
+    //
+    // Caveat: closing a single TAB does not clear a cookie -- the browser must
+    // be fully closed. Browsers with "continue where you left off" / session
+    // restore may also preserve session cookies across a restart; that is a
+    // client-side setting the server cannot override.
+    cookies: {
+      sessionToken: {
+        name: `${useSecureCookies ? '__Secure-' : ''}next-auth.session-token`,
+        options: {
+          httpOnly: true,
+          sameSite: 'lax',
+          path: '/',
+          secure: useSecureCookies,
+          // Intentionally NO `maxAge`: makes this a session cookie.
+        },
+      },
     },
 
     providers: [
@@ -152,6 +183,15 @@ export function buildAuthOptions(): NextAuthOptions {
        * unauthenticated.
        */
       async session({ session, token }) {
+        // Reflect the SAME authentication rule the route-protection middleware
+        // uses (`authorized`): a usable access token is present AND the token
+        // carries no `NoAccessToken` error. This lets server components (e.g.
+        // the root `/` entry) distinguish a real session from a stale/failed
+        // one, instead of treating any session object as logged-in. Only a
+        // boolean is exposed -- never the token itself.
+        session.authenticated =
+          Boolean(token.accessToken) && token.error !== 'NoAccessToken';
+
         if (token.customerRef) {
           session.user = {
             ...session.user,

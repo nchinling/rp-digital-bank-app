@@ -25,6 +25,7 @@
  *    (Requirement 10.4).
  */
 
+import Image from 'next/image';
 import { signIn } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 
@@ -72,29 +73,45 @@ export function LoginClient() {
   const callbackUrl = searchParams.get('callbackUrl') ?? '/dashboard';
 
   return (
-    <main>
-      <h1>FiNova Digital Bank</h1>
-      <section>
-        <h2>Sign in</h2>
-        <p role="note" style={{ color: 'var(--muted)', marginBottom: '16px' }}>
-          Access your accounts, statements, and transfers.
-        </p>
+    <main className="login-split">
+      <div className="login-banner">
+        <Image
+          src="/marina-bay.jpg"
+          alt="Marina Bay waterfront skyline"
+          fill
+          priority
+          sizes="(max-width: 860px) 100vw, 55vw"
+          style={{ objectFit: 'cover' }}
+        />
+        <div className="login-banner-overlay">
+          <h1>FinNova Digital Bank</h1>
+          <p>Banking that moves with the city.</p>
+        </div>
+      </div>
 
-        {errorMessage ? (
-          <p role="alert" data-testid="login-error" style={{ marginBottom: '16px' }}>
-            {errorMessage}
+      <div className="login-panel">
+        <section className="login-card">
+          <h2>Sign in</h2>
+          <p role="note" style={{ color: 'var(--muted)', marginBottom: '16px' }}>
+            Access your accounts, statements, and transfers.
           </p>
-        ) : null}
 
-        <button
-          type="button"
-          onClick={() => {
-            void signIn('keycloak', { callbackUrl });
-          }}
-        >
-          Sign in with the bank
-        </button>
-      </section>
+          {errorMessage ? (
+            <p role="alert" data-testid="login-error" style={{ marginBottom: '16px' }}>
+              {errorMessage}
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => {
+              void signIn('keycloak', { callbackUrl });
+            }}
+          >
+            Sign in with the bank
+          </button>
+        </section>
+      </div>
     </main>
   );
 }

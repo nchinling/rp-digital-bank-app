@@ -35,13 +35,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
+import Link from 'next/link';
 import type { Account, Transaction } from '@/lib/types';
 import { formatCurrency } from '@/lib/currency';
 import { AppHeader } from '@/app/components/AppHeader';
 import { EmptyState } from '@/app/components/EmptyState';
 import { ErrorState } from '@/app/components/ErrorState';
 import { LoadingState } from '@/app/components/LoadingState';
-import { RefreshButton } from '@/app/components/RefreshButton';
 
 export interface StatementClientProps {
   /** The owned account number from the route segment. */
@@ -323,19 +323,6 @@ export function StatementClient({ accountNumber }: StatementClientProps) {
     void loadTransactions();
   }, [loadAccount, loadTransactions]);
 
-  /**
-   * Manual_Refresh handler (Requirement 1.5): re-invoke BOTH region loaders and
-   * return a single promise that settles only when both have settled. The
-   * transactions loader re-runs the CURRENTLY APPLIED date range (if any) so a
-   * refresh preserves the active filter. The shared `RefreshButton` disables
-   * itself for the duration (single-flight, Requirement 1.6) and re-enables on
-   * settle (Requirements 1.7, 1.8); each region replaces its data on success or
-   * retains prior data + shows its own error on failure.
-   */
-  const refreshAll = useCallback(async () => {
-    await Promise.all([loadAccount(), loadTransactions(appliedRangeRef.current)]);
-  }, [loadAccount, loadTransactions]);
-
   // Apply the date-range filter (Requirement 3.3, 3.4). Validation happens
   // here, BEFORE any request is sent.
   const onApplyRange = useCallback(
@@ -390,16 +377,19 @@ export function StatementClient({ accountNumber }: StatementClientProps) {
   return (
     <main>
       {/* Shared navigation + single logout control (Requirements 8.1, 8.2,
-          8.3). The Statement_View is reached from the accounts area, so the
-          accounts destination is marked active. The AppHeader replaces the
-          ad-hoc back-to-dashboard nav and the standalone LogoutButton. */}
-      <AppHeader active="accounts" />
+          8.3). The Statement_View is reached by drilling into an account from
+          the Dashboard's account list, so Dashboard stays marked active (the
+          "Open account" destination is reserved for /accounts/open). The
+          AppHeader replaces the ad-hoc back-to-dashboard nav and the standalone
+          LogoutButton. */}
+      <AppHeader active="dashboard" />
       <header>
+        {/* Light back control: returns to the Dashboard (where the account was
+            selected). Replaces the former manual Refresh button. */}
+        <Link href="/dashboard" className="back-link" aria-label="Back to dashboard">
+          &lt;
+        </Link>
         <h1>Account statement</h1>
-        {/* Manual_Refresh (Requirements 1.5, 1.6-1.8): re-fetch the account
-            summary + transactions (re-running the applied date range) without
-            a full page reload; disabled while in flight. */}
-        <RefreshButton onRefresh={refreshAll} label="Refresh" refreshingLabel="Refreshing…" />
       </header>
 
       {/* --- Account summary region (Requirement 3.1, 3.5) --- */}

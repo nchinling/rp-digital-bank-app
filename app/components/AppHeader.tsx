@@ -42,7 +42,9 @@ export type AppHeaderActive =
   | 'profile'
   | 'accounts'
   | 'payees'
-  | 'scheduled';
+  | 'scheduled'
+  | 'products'
+  | 'cards';
 
 export interface AppHeaderProps {
   /** Marks the active destination for `aria-current` styling. */
@@ -73,6 +75,8 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: '/transfer', label: 'Transfer', key: 'transfer' },
   { href: '/scheduled-transfers', label: 'Scheduled transfers', key: 'scheduled' },
   { href: '/accounts/open', label: 'Open account', key: 'accounts' },
+  { href: '/products', label: 'Products', key: 'products' },
+  { href: '/products/cards', label: 'Cards', key: 'cards' },
   { href: '/profile', label: 'Profile', key: 'profile' },
 ];
 
