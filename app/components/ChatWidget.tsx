@@ -1,13 +1,13 @@
-﻿'use client';
+'use client';
 
 /**
- * AI banking-assistant chat widget (Phase 2 — read + transfer confirmation).
+ * AI banking-assistant chat widget (Phase 2 - read + transfer confirmation).
  *
  * A floating circular button fixed at the bottom-right of every authenticated
  * page; clicking it toggles a chat panel with a scrollable message list, a
  * text input, and a send button. All traffic goes to the SAME-ORIGIN local
  * BFF route `/api/ai/chat` (NEVER the sandbox or the model provider directly).
- * The browser never holds the OIDC access token or the Sandbox_Key — those
+ * The browser never holds the OIDC access token or the Sandbox_Key - those
  * stay server-side in the BFF, exactly like the app's other sandbox calls.
  *
  * Reply rendering by `type`:
@@ -21,6 +21,17 @@
  *                           auto-confirms, and the text input is disabled while
  *                           a card is pending so the user must choose.
  *   - anything else      -> render `reply` if present, else a generic message.
+ *   - 'consent_required' -> show the blocking T&C step (not an error bubble)
+ *                           so the user can agree, then retry their message.
+ *
+ * Consent gate (Chat Consent UI spec): before a signed-in user may chat, they
+ * must agree to the assistant Terms & Conditions. On first panel open the
+ * widget reads consent status via the same-origin BFF `GET /api/ai/consent`
+ * (never SAFR/the backend directly). Until the user has consented the chat
+ * input is hidden/disabled and a blocking T&C card is shown; "I agree" POSTs
+ * `/api/ai/consent` and reveals the chat. A header "Revoke access" control
+ * DELETEs consent and returns to the T&C step. Any consent-status failure
+ * fails closed in the UI (a friendly error + retry; no chatting).
  *
  * Transfer-confirmation handshake:
  *   - On a `confirm_transfer` reply the opaque `confirmationToken` is kept in
@@ -72,7 +83,7 @@ interface PendingConfirmation {
  */
 function formatIntentAmount(intent: AssistantTransferIntent): string {
   if (typeof intent.amount !== 'number' || !Number.isFinite(intent.amount)) {
-    return '—';
+    return '-';
   }
   const currency = intent.currency ?? '';
   try {
@@ -84,6 +95,16 @@ function formatIntentAmount(intent: AssistantTransferIntent): string {
     return currency ? intent.amount.toFixed(2) + ' ' + currency : intent.amount.toFixed(2);
   }
 }
+
+/**
+ * The consent gate state (Chat Consent UI spec):
+ *   - 'unknown'   -> not yet checked (initial; triggers a lazy fetch on open);
+ *   - 'loading'   -> the status call is in flight (non-interactive);
+ *   - 'consented' -> the user has agreed; the normal chat is shown;
+ *   - 'required'  -> the user has not agreed; the blocking T&C card is shown;
+ *   - 'error'     -> the status/grant call failed; fail closed with a retry.
+ */
+type ConsentState = 'unknown' | 'loading' | 'consented' | 'required' | 'error';
 
 /** Map a BFF error status/code to safe, user-facing copy (shared by both paths). */
 function messageForHttpError(status: number, code: string | undefined): string {
@@ -106,14 +127,30 @@ export function ChatWidget() {
   const [sending, setSending] = useState(false);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
 
+  // Consent gate state. Starts 'unknown'; the first panel open triggers a lazy
+  // status fetch. `consentError` holds inline copy for a failed grant/revoke.
+  const [consent, setConsent] = useState<ConsentState>('unknown');
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
+
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const tncRef = useRef<HTMLDivElement | null>(null);
 
-  // Move focus into the input when the panel opens (accessibility).
+  const consented = consent === 'consented';
+
+  // Move focus into the input when the panel opens (accessibility) - but only
+  // once the user has consented, since otherwise there is no input to focus.
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    if (open && consented) inputRef.current?.focus();
+  }, [open, consented]);
+
+  // Move focus to the T&C card when it becomes the active surface, so keyboard
+  // and screen-reader users land on the consent decision (accessibility).
+  useEffect(() => {
+    if (open && consent === 'required') tncRef.current?.focus();
+  }, [open, consent]);
 
   // Keep the message list scrolled to the newest turn / card.
   useEffect(() => {
@@ -138,6 +175,127 @@ export function ChatWidget() {
   );
 
   /**
+   * Read the consent status from the same-origin BFF `GET /api/ai/consent`.
+   * Sets 'loading' while in flight, then 'consented' / 'required' from the
+   * `{ consented }` body, or 'error' on a 401 (re-auth needed) or any other
+   * failure. Fails closed: any non-200 leaves the chat gated. Shared by the
+   * first-open effect and the error-state "Try again" control.
+   */
+  const checkConsent = useCallback(async () => {
+    setConsent('loading');
+    setConsentError(null);
+    try {
+      const res = await fetch('/api/ai/consent', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (res.status === 401) {
+        setConsentError(
+          'Your session has expired. Please sign in again to use the assistant.',
+        );
+        setConsent('error');
+        return;
+      }
+      if (!res.ok) {
+        setConsentError(null);
+        setConsent('error');
+        return;
+      }
+      const data = (await res.json()) as { consented?: boolean };
+      setConsent(data?.consented === true ? 'consented' : 'required');
+    } catch {
+      setConsentError(null);
+      setConsent('error');
+    }
+  }, []);
+
+  // Lazily check consent the first time the panel opens (and whenever it is
+  // re-opened while still 'unknown'), so closed-widget pages make no extra
+  // call (design decision: consent is fetched in the widget, not the gate).
+  useEffect(() => {
+    if (open && consent === 'unknown') {
+      void checkConsent();
+    }
+  }, [open, consent, checkConsent]);
+
+  /**
+   * Grant consent via `POST /api/ai/consent`. On success reveal the chat
+   * ('consented'); on failure show an inline error and stay gated ('required').
+   */
+  const agreeConsent = useCallback(async () => {
+    if (consentBusy) return;
+    setConsentBusy(true);
+    setConsentError(null);
+    try {
+      const res = await fetch('/api/ai/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        setConsentError(
+          res.status === 401
+            ? 'Your session has expired. Please sign in again to use the assistant.'
+            : 'We could not record your agreement. Please try again.',
+        );
+        setConsent('required');
+        return;
+      }
+      setConsent('consented');
+    } catch {
+      setConsentError('We could not record your agreement. Please try again.');
+      setConsent('required');
+    } finally {
+      setConsentBusy(false);
+    }
+  }, [consentBusy]);
+
+  /**
+   * Decline consent locally ("Not now"): make NO call, keep the chat gated.
+   * The user can agree next time or later in the same session.
+   */
+  const declineConsent = useCallback(() => {
+    setConsentError(null);
+    setConsent('required');
+  }, []);
+
+  /**
+   * Revoke consent via `DELETE /api/ai/consent`. On success return to the
+   * gated T&C state and clear the transcript + any pending card; on failure
+   * show an inline error and leave the chat as-is.
+   */
+  const revokeConsent = useCallback(async () => {
+    if (consentBusy) return;
+    setConsentBusy(true);
+    setConsentError(null);
+    try {
+      const res = await fetch('/api/ai/consent', {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (!res.ok && res.status !== 204) {
+        setConsentError(
+          res.status === 401
+            ? 'Your session has expired. Please sign in again.'
+            : 'We could not revoke access. Please try again.',
+        );
+        return;
+      }
+      // Return to the gated state and drop any conversation/pending card.
+      setMessages([]);
+      setPending(null);
+      setInput('');
+      setConsent('required');
+    } catch {
+      setConsentError('We could not revoke access. Please try again.');
+    } finally {
+      setConsentBusy(false);
+    }
+  }, [consentBusy]);
+
+  /**
    * Build the upstream history from the current transcript: user/assistant
    * turns only (error bubbles excluded), trimmed to the last ~10 turns. The
    * confirmationToken is NEVER part of any transcript content, so it can never
@@ -159,6 +317,18 @@ export function ChatWidget() {
    */
   const applyReply = useCallback((data: AssistantChatReply) => {
     const replyText = typeof data.reply === 'string' ? data.reply : '';
+
+    if (data.type === 'consent_required') {
+      // State drifted (e.g. consent expired/revoked server-side): show the
+      // blocking T&C step rather than an error bubble, so the user can agree
+      // and then retry. The user's last typed message was already optimistically
+      // added to the transcript by `send`, so after agreeing they can re-type /
+      // resend it (we deliberately re-prompt rather than auto-replaying, which
+      // keeps the flow simple and avoids sending a stale turn).
+      setConsentError(null);
+      setConsent('required');
+      return;
+    }
 
     if (data.type === 'confirm_transfer') {
       // Show the proposal as a confirmation CARD (not a bubble). Keep the
@@ -274,9 +444,10 @@ export function ChatWidget() {
   /** Send the typed message as a normal chat turn. */
   const send = useCallback(async () => {
     const text = input.trim();
-    // Guard: no empty sends, none while awaiting a reply, and none while a
-    // confirmation card is pending (the user must Confirm/Cancel first).
-    if (text.length === 0 || sending || pending) return;
+    // Guard: no empty sends, none while awaiting a reply, none while a
+    // confirmation card is pending (the user must Confirm/Cancel first), and
+    // none until the user has consented (the gate must be cleared first).
+    if (text.length === 0 || sending || pending || !consented) return;
 
     const userTurn: DisplayMessage = { role: 'user', content: text, variant: 'user' };
     const history = buildHistory([userTurn]);
@@ -286,7 +457,7 @@ export function ChatWidget() {
     setInput('');
 
     await postTurn({ message: text, history });
-  }, [input, sending, pending, buildHistory, postTurn]);
+  }, [input, sending, pending, consented, buildHistory, postTurn]);
 
   /** Confirm the pending transfer: POST confirmed:true with the opaque token. */
   const confirmTransfer = useCallback(async () => {
@@ -345,12 +516,13 @@ export function ChatWidget() {
   );
 
   // The text input is disabled while a reply is in flight OR a confirmation
-  // card is pending (the user must choose Confirm/Cancel first).
-  const inputDisabled = sending || pending !== null;
+  // card is pending (the user must choose Confirm/Cancel first) OR the user has
+  // not consented (the consent gate must be cleared before chatting).
+  const inputDisabled = sending || pending !== null || !consented;
 
   return (
     <>
-      {/* Floating launcher — fixed bottom-right. */}
+      {/* Floating launcher - fixed bottom-right. */}
       <button
         ref={launcherRef}
         type="button"
@@ -374,16 +546,108 @@ export function ChatWidget() {
         >
           <div className="chat-panel-header">
             <h2 className="chat-panel-title">Banking assistant</h2>
-            <button
-              type="button"
-              className="chat-close"
-              aria-label="Close banking assistant"
-              onClick={closePanel}
-            >
-              <span aria-hidden="true">✕</span>
-            </button>
+            <div className="chat-panel-header-actions">
+              {consented ? (
+                <button
+                  type="button"
+                  className="chat-revoke"
+                  aria-label="Revoke assistant access"
+                  onClick={() => void revokeConsent()}
+                  disabled={consentBusy}
+                >
+                  {consentBusy ? 'Revoking...' : 'Revoke access'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="chat-close"
+                aria-label="Close banking assistant"
+                onClick={closePanel}
+              >
+                <span aria-hidden="true">{'\u2715'}</span>
+              </button>
+            </div>
           </div>
 
+          {/* Consent gate: loading status. */}
+          {consent === 'loading' || consent === 'unknown' ? (
+            <div className="chat-consent-loading" role="status">
+              Checking...
+            </div>
+          ) : null}
+
+          {/* Consent gate: status/grant failed - fail closed with a retry. */}
+          {consent === 'error' ? (
+            <div className="chat-consent-error" role="alert">
+              <p>
+                {consentError ??
+                  'We could not check your assistant settings. Please try again.'}
+              </p>
+              <button
+                type="button"
+                className="chat-consent-retry"
+                onClick={() => void checkConsent()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : null}
+
+          {/* Consent gate: blocking Terms & Conditions card. */}
+          {consent === 'required' ? (
+            <div
+              ref={tncRef}
+              tabIndex={-1}
+              className="chat-consent-card"
+              role="group"
+              aria-labelledby="chat-consent-title"
+              data-testid="consent-tnc-card"
+            >
+              <h3 id="chat-consent-title" className="chat-consent-title">
+                Before we start
+              </h3>
+              <p className="chat-consent-intro">
+                To help you, the assistant needs your permission. With your agreement it can:
+              </p>
+              <ul className="chat-consent-list">
+                <li>View your profile and personal details</li>
+                <li>View your accounts and balances</li>
+                <li>View your transactions</li>
+                <li>Categorise your spending</li>
+                <li>Make transfers that you confirm first</li>
+              </ul>
+              <p className="chat-consent-limits">
+                Transfers are limited to 500 per transaction and 2,000 per day. This
+                authorisation lasts 3 months and you can revoke it at any time.
+              </p>
+              {consentError ? (
+                <p className="chat-consent-inline-error" role="alert">
+                  {consentError}
+                </p>
+              ) : null}
+              <div className="chat-consent-actions">
+                <button
+                  type="button"
+                  className="chat-consent-agree"
+                  onClick={() => void agreeConsent()}
+                  disabled={consentBusy}
+                >
+                  {consentBusy ? 'Saving...' : 'I agree'}
+                </button>
+                <button
+                  type="button"
+                  className="chat-consent-decline"
+                  onClick={declineConsent}
+                  disabled={consentBusy}
+                >
+                  Not now
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Normal chat - only once the user has consented. */}
+          {consented ? (
           <div
             ref={listRef}
             className="chat-messages"
@@ -429,11 +693,11 @@ export function ChatWidget() {
                 <dl className="chat-confirm-details">
                   <div>
                     <dt>From</dt>
-                    <dd data-testid="confirm-from">{pending.intent.fromAccount ?? '—'}</dd>
+                    <dd data-testid="confirm-from">{pending.intent.fromAccount ?? '-'}</dd>
                   </div>
                   <div>
                     <dt>To</dt>
-                    <dd data-testid="confirm-to">{pending.intent.toAccount ?? '—'}</dd>
+                    <dd data-testid="confirm-to">{pending.intent.toAccount ?? '-'}</dd>
                   </div>
                   <div>
                     <dt>Amount</dt>
@@ -453,7 +717,7 @@ export function ChatWidget() {
                     onClick={() => void confirmTransfer()}
                     disabled={sending}
                   >
-                    {sending ? 'Confirming…' : 'Confirm'}
+                    {sending ? 'Confirming...' : 'Confirm'}
                   </button>
                   <button
                     type="button"
@@ -470,11 +734,15 @@ export function ChatWidget() {
             {sending ? (
               <div className="chat-bubble chat-bubble-assistant" aria-hidden="true">
                 <span className="chat-bubble-role">Assistant</span>
-                <span className="chat-typing">Thinking…</span>
+                <span className="chat-typing">Thinking...</span>
               </div>
             ) : null}
           </div>
+          ) : null}
 
+          {/* The input row is shown only once the user has consented, so
+              chatting is impossible while the gate is loading/required/error. */}
+          {consented ? (
           <form
             className="chat-input-row"
             onSubmit={(e) => {
@@ -492,7 +760,7 @@ export function ChatWidget() {
               type="text"
               autoComplete="off"
               placeholder={
-                pending ? 'Choose Confirm or Cancel above…' : 'Ask about your accounts…'
+                pending ? 'Choose Confirm or Cancel above...' : 'Ask about your accounts...'
               }
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -505,9 +773,10 @@ export function ChatWidget() {
               className="chat-send"
               disabled={inputDisabled || input.trim().length === 0}
             >
-              {sending ? 'Sending…' : 'Send'}
+              {sending ? 'Sending...' : 'Send'}
             </button>
           </form>
+          ) : null}
         </div>
       ) : null}
     </>

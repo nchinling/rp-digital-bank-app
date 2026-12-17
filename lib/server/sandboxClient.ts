@@ -42,6 +42,8 @@ import type {
   AssistantChatReply,
   AssistantChatRequest,
   AssistantChatResult,
+  AssistantConsentResult,
+  AssistantConsentStatus,
   Card,
   CardApplicationRequest,
   CreatePayeeRequest,
@@ -1372,4 +1374,157 @@ export async function chatWithAssistant(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ===========================================================================
+// AI banking assistant — consent relays (Chat Consent UI spec).
+// ===========================================================================
+//
+// Relay the three consent verbs to the bank backend's ai-assistant-service,
+// reached through the sandbox gateway at `{sandboxApiBaseUrl}/ai/consent`
+// (GET status, POST grant, DELETE revoke). These mirror `chatWithAssistant`
+// EXACTLY: the OIDC access token and the Sandbox_Key are resolved strictly
+// server-side and injected via `buildHeaders`, a per-call `AbortController`
+// timeout is enforced, `credentials: 'omit'` is set, and no secret ever
+// appears in the returned `AssistantConsentResult`. A missing credential
+// short-circuits to UNAUTHENTICATED WITHOUT an outbound request (Requirement
+// 6.5 / 3.1). The BFF consent route turns each result into the app's standard
+// HTTP responses.
+//
+// `getAssistantConsent` and `grantAssistantConsent` share the 2xx -> status
+// body mapping (a parsed `{ consented, expiresAt? }`); `revokeAssistantConsent`
+// expects a 204 with no body, so it uses a void-tolerant parse (a 2xx with an
+// empty body is a successful REVOKED, not an UNEXPECTED contract break).
+
+/** Parse a 2xx consent-status body into the domain {@link AssistantConsentStatus}. */
+function parseConsentStatus(raw: unknown): AssistantConsentStatus {
+  const r = isRecord(raw) ? raw : {};
+  return {
+    consented: r.consented === true,
+    expiresAt: typeof r.expiresAt === 'string' ? r.expiresAt : undefined,
+  };
+}
+
+/**
+ * Shared status mapping for the GET/POST consent calls: a 2xx carries a parsed
+ * status body; 401 -> UNAUTHENTICATED; 429 -> RATE_LIMITED; a 2xx with an
+ * unparseable body -> ERROR/UNEXPECTED; any other status -> ERROR/HTTP. Never
+ * echoes the token or key.
+ */
+async function normalizeConsentStatusResponse(res: Response): Promise<AssistantConsentResult> {
+  if (res.status === 401) return { kind: 'UNAUTHENTICATED' };
+  if (res.status === 429) return { kind: 'RATE_LIMITED' };
+  if (res.ok) {
+    try {
+      const body = (await res.json()) as unknown;
+      return { kind: 'OK', status: res.status, status_body: parseConsentStatus(body) };
+    } catch {
+      // A 2xx with an unparseable body is an unexpected upstream contract break.
+      return { kind: 'ERROR', reason: 'UNEXPECTED', status: res.status };
+    }
+  }
+  return { kind: 'ERROR', reason: 'HTTP', status: res.status };
+}
+
+/**
+ * Perform one consent call against `{sandboxApiBaseUrl}/ai/consent`, resolving
+ * credentials server-side and injecting them via `buildHeaders`, with a
+ * per-call timeout. The `normalize` callback maps the upstream {@link Response}
+ * to an {@link AssistantConsentResult}; transport failures map to
+ * TIMEOUT/NETWORK here without leaking secrets. Factored out so the three verbs
+ * share the identical credential/timeout/secret-confinement posture that
+ * `chatWithAssistant` establishes.
+ */
+async function consentFetch(
+  method: 'GET' | 'POST' | 'DELETE',
+  init: Pick<RequestInit, 'body'>,
+  normalize: (res: Response) => Promise<AssistantConsentResult>,
+  deps: SandboxDeps,
+): Promise<AssistantConsentResult> {
+  const getAccessToken = deps.getAccessToken ?? defaultGetAccessToken;
+  const getSandboxConfig = deps.getSandboxConfig ?? defaultGetSandboxConfig;
+  const fetchImpl = deps.fetchImpl ?? fetch;
+
+  // 1. Resolve credentials strictly server-side.
+  const { sandboxApiBaseUrl, sandboxApiKey } = getSandboxConfig();
+  const token = await getAccessToken();
+
+  // 2. Missing credential -> no outbound request (Requirement 6.5 / 3.1).
+  if (!token || !sandboxApiKey) {
+    return { kind: 'UNAUTHENTICATED' };
+  }
+
+  // 3. Build headers (Authorization + X-Sandbox-Key + JSON content type for a body).
+  const hasBody = init.body !== undefined && init.body !== null;
+  const headers = buildHeaders({ token, apiKey: sandboxApiKey, hasBody, extra: undefined });
+
+  // 4. Timeout via AbortController (reuse the AI chat timeout constant).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_CHAT_TIMEOUT_MS);
+
+  try {
+    const res = await fetchImpl(`${sandboxApiBaseUrl}/ai/consent`, {
+      method,
+      headers,
+      ...(hasBody ? { body: init.body } : {}),
+      signal: controller.signal,
+      credentials: 'omit',
+    });
+    return await normalize(res);
+  } catch (err) {
+    // 5. Map transport failures without leaking secrets.
+    if (isAbortError(err)) {
+      return { kind: 'ERROR', reason: 'TIMEOUT' };
+    }
+    return { kind: 'ERROR', reason: 'NETWORK' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Read the signed-in user's assistant consent status —
+ * `GET {sandboxApiBaseUrl}/ai/consent`. 200 -> OK with the parsed
+ * `{ consented, expiresAt? }`; 401 -> UNAUTHENTICATED; 429 -> RATE_LIMITED; a
+ * 2xx with an unparseable body -> ERROR/UNEXPECTED; any other status ->
+ * ERROR/HTTP; abort -> TIMEOUT; transport failure -> NETWORK.
+ */
+export async function getAssistantConsent(
+  deps: SandboxDeps = {},
+): Promise<AssistantConsentResult> {
+  return consentFetch('GET', {}, normalizeConsentStatusResponse, deps);
+}
+
+/**
+ * Record (grant) the signed-in user's assistant consent —
+ * `POST {sandboxApiBaseUrl}/ai/consent`. Sends an empty JSON body `{}` (the
+ * identity is the session; no payload is required). Same mapping as
+ * {@link getAssistantConsent}: on success the status body carries
+ * `consented: true`.
+ */
+export async function grantAssistantConsent(
+  deps: SandboxDeps = {},
+): Promise<AssistantConsentResult> {
+  return consentFetch('POST', { body: JSON.stringify({}) }, normalizeConsentStatusResponse, deps);
+}
+
+/**
+ * Revoke the signed-in user's assistant consent —
+ * `DELETE {sandboxApiBaseUrl}/ai/consent`. A successful revoke is a 204 (or any
+ * 2xx) with no body, mapped to REVOKED via a void-tolerant parse; 401 ->
+ * UNAUTHENTICATED; 429 -> RATE_LIMITED; any other status -> ERROR/HTTP; abort
+ * -> TIMEOUT; transport failure -> NETWORK.
+ */
+export async function revokeAssistantConsent(
+  deps: SandboxDeps = {},
+): Promise<AssistantConsentResult> {
+  const normalizeRevoke = async (res: Response): Promise<AssistantConsentResult> => {
+    if (res.status === 401) return { kind: 'UNAUTHENTICATED' };
+    if (res.status === 429) return { kind: 'RATE_LIMITED' };
+    // 204 (and any other 2xx) is a successful revoke; the body, if any, is
+    // irrelevant, so this never treats an empty body as a contract break.
+    if (res.ok) return { kind: 'REVOKED', status: res.status };
+    return { kind: 'ERROR', reason: 'HTTP', status: res.status };
+  };
+  return consentFetch('DELETE', {}, normalizeRevoke, deps);
 }

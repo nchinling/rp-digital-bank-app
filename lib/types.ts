@@ -344,3 +344,44 @@ export type AssistantChatResult =
   | { kind: 'UNAUTHENTICATED' }
   | { kind: 'RATE_LIMITED' }
   | { kind: 'ERROR'; reason: 'NETWORK' | 'TIMEOUT' | 'UNEXPECTED' | 'HTTP'; status?: number };
+
+// ===========================================================================
+// AI banking assistant — consent (Chat Consent UI spec).
+//
+// Before the assistant may act for a signed-in user, the user must agree to
+// the assistant Terms & Conditions. Agreement records a signed consent mandate
+// in the backend (brokered by SAFR). The app relays consent through the same
+// server-side BFF choke point as `/ai/chat` (the browser never holds the OIDC
+// access token or the Sandbox_Key). These are plain type declarations, safe
+// for both server and client, carrying no secrets.
+//
+// The `consent_required` reply `type` is already assignable to
+// `AssistantReplyType` (it permits arbitrary strings via `(string & {})`), so
+// no change to that union is needed — the widget simply handles the literal.
+// ===========================================================================
+
+// The backend's consent status, as returned by `GET /ai/consent` and
+// `POST /ai/consent`. `consented` is the current opt-in state; `expiresAt` is
+// the ISO-8601 mandate expiry when the backend provides one (the mandate lasts
+// three months and is revocable).
+export interface AssistantConsentStatus {
+  consented: boolean;
+  expiresAt?: string;
+}
+
+// Typed outcome of the server-side consent calls, mirroring the
+// `AssistantChatResult` union style so the BFF route maps each variant to HTTP
+// consistently. A successful status read/grant carries the parsed
+// `AssistantConsentStatus`; a successful revoke (a 204 with no body) carries
+// only its status; every failure maps to a browser-safe variant. No secret
+// ever appears in any variant.
+//
+// A single union covers all three verbs: GET/POST resolve to `OK` (with the
+// status body), DELETE resolves to `REVOKED` (no body). The error variants are
+// identical to `AssistantChatResult`'s so the route's status mapping is shared.
+export type AssistantConsentResult =
+  | { kind: 'OK'; status: number; status_body: AssistantConsentStatus }
+  | { kind: 'REVOKED'; status: number }
+  | { kind: 'UNAUTHENTICATED' }
+  | { kind: 'RATE_LIMITED' }
+  | { kind: 'ERROR'; reason: 'NETWORK' | 'TIMEOUT' | 'UNEXPECTED' | 'HTTP'; status?: number };

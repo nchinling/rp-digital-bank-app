@@ -12,6 +12,14 @@
  *    the EXACT token (and no `message`), then renders the outcome message;
  *  - clicking Cancel sends NO confirmed request and shows the cancelled state;
  *  - the opaque confirmationToken never appears in the rendered chat text.
+ *
+ * Consent gate update (Chat Consent UI spec): the widget now checks consent on
+ * first panel open via `GET /api/ai/consent` before the chat is usable. These
+ * existing tests exercise the CONSENTED chat path, so the fetch mock routes by
+ * URL + method — `GET /api/ai/consent` resolves to `{ consented: true }` so the
+ * gate clears immediately and the chat input appears, while `POST /api/ai/chat`
+ * keeps its original queued-responder behaviour. `openPanel` now also waits for
+ * the message input to confirm the gate has cleared before the test proceeds.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +61,11 @@ function installFetch() {
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = typeof input === 'string' ? input : input.toString();
       const method = (init?.method ?? 'GET').toUpperCase();
+      // The widget checks consent on first open; these tests exercise the
+      // consented chat path, so the gate clears immediately.
+      if (url.includes('/api/ai/consent') && method === 'GET') {
+        return jsonResponse({ consented: true });
+      }
       if (url.includes('/api/ai/chat') && method === 'POST') {
         const parsed = init?.body ? JSON.parse(String(init.body)) : {};
         calls.push({ body: parsed });
@@ -67,10 +80,17 @@ function installFetch() {
   return fetchMock;
 }
 
-/** Open the chat panel and return the panel dialog. */
+/**
+ * Open the chat panel and wait for the consent gate to clear (the message
+ * input appears once `GET /api/ai/consent` resolves `{ consented: true }`),
+ * then return the panel dialog.
+ */
 async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /open banking assistant/i }));
-  return screen.getByRole('dialog', { name: /banking assistant/i });
+  const dialog = screen.getByRole('dialog', { name: /banking assistant/i });
+  // The chat input only renders once consent has cleared.
+  await screen.findByLabelText(/message the banking assistant/i);
+  return dialog;
 }
 
 /** Type a message and press Send. */

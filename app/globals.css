@@ -1,7 +1,7 @@
 /*
  * Theme: Republic Polytechnic brand.
  * Primary accent is the RP forest green; clean white surface cards on a soft
- * green-tinted background with near-black text. Image-free — colour and type
+ * green-tinted background with near-black text. Image-free â€” colour and type
  * only. Semantic state colours (success/info/warn/error) are preserved.
  */
 :root {
@@ -596,6 +596,168 @@ td[data-direction="DEBIT"] {
   background: #e7f3ec;
   color: var(--primary-hover);
 }
+
+/* --- AI assistant: panel header actions + revoke -------------------------- */
+/* The header holds the title (pushed left by its margin-right:auto), an
+   optional "Revoke access" control, and the close button. */
+
+.chat-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-revoke {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: var(--primary-contrast);
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chat-revoke:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--primary-contrast);
+}
+
+/* --- AI assistant: consent gate (loading / error / T&C) ------------------- */
+/* These surfaces replace the message list + input until the user has
+   consented, so they own the scroll and fill the panel body. */
+
+.chat-consent-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.chat-consent-error {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  color: var(--foreground);
+}
+
+.chat-consent-error p {
+  font-size: 0.92rem;
+}
+
+/* The T&C card: owns the panel body and scrolls if content is tall, so the
+   agree/decline actions are always reachable. */
+.chat-consent-card {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px;
+  outline: none;
+}
+
+.chat-consent-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  margin: 0;
+}
+
+.chat-consent-intro {
+  font-size: 0.92rem;
+  color: var(--foreground);
+  margin: 0;
+}
+
+/* Real bulleted permissions with breathing room between items. */
+.chat-consent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-consent-list li {
+  position: relative;
+  padding: 8px 10px 8px 32px;
+  background: #f3f9f5;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  color: var(--foreground);
+}
+
+/* A green check marker for each permission. */
+.chat-consent-list li::before {
+  content: "\2713";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* The transfer limits / expiry callout, visually separated from the list. */
+.chat-consent-limits {
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: #fbfdfc;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.chat-consent-inline-error {
+  font-size: 0.85rem;
+  color: var(--error-fg);
+  background: var(--error-bg);
+  border: 1px solid var(--error-fg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0;
+}
+
+.chat-consent-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  background: linear-gradient(to top, var(--surface) 72%, transparent);
+}
+
+/* "I agree" is the primary button (default styling); "Not now" is a ghost. */
+.chat-consent-agree {
+  flex: 0 0 auto;
+}
+
+.chat-consent-decline {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--primary);
+}
+
+.chat-consent-decline:hover:not(:disabled) {
+  background: #e7f3ec;
+  color: var(--primary-hover);
+}
+
+.chat-consent-retry {
+  flex: 0 0 auto;
+}
+
 
 /* --- Login split layout ---------------------------------------------------- */
 /* A two-column entry screen: Marina Bay banner on the left, a compact sign-in
